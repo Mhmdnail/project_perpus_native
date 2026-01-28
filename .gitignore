@@ -1,0 +1,98 @@
+# ===================================================
+# .gitignore - Perpustakaan Digital
+# ===================================================
+
+# PHP
+*.log
+*.cache
+*.tmp
+
+# Composer
+/vendor/
+composer.lock
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Database
+*.sql.gz
+*.sql.zip
+backup/
+database_backup/
+
+# Uploads & User Generated Content
+public/img/uploads/*
+!public/img/uploads/.gitkeep
+
+# IDE & Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# OS Files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Desktop.ini
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Config files (if contains sensitive data)
+# config/database.php
+
+# PHPStorm
+.idea/
+
+# VSCode
+.vscode/
+
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+
+# NetBeans
+nbproject/
+
+# Build files
+build/
+dist/
+
+# Cache
+cache/
+*.cache
+
+# Session files
+sessions/
+
+# Backup files
+*.bak
+*.backup
+*~
+
+# Archives
+*.zip
+*.tar
+*.tar.gz
+*.rar
+
+# Keep empty directories
+!.gitkeep
