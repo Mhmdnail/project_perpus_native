@@ -200,6 +200,8 @@ function openModal(modalId) {
     if (modal) {
         modal.style.display = 'block';
         document.body.style.overflow = 'hidden';
+        // Add attribute to track modal state
+        document.body.setAttribute('data-modal-open', 'true');
     }
 }
 
@@ -208,6 +210,8 @@ function closeModal(modalId) {
     if (modal) {
         modal.style.display = 'none';
         document.body.style.overflow = 'auto';
+        // Remove modal tracking
+        document.body.removeAttribute('data-modal-open');
     }
 }
 
@@ -215,6 +219,28 @@ function closeModal(modalId) {
 window.addEventListener('click', (e) => {
     if (e.target.classList.contains('modal')) {
         e.target.style.display = 'none';
+        document.body.style.overflow = 'auto';
+        document.body.removeAttribute('data-modal-open');
+    }
+});
+
+// ESC key to close modal
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        const modals = document.querySelectorAll('.modal');
+        modals.forEach(modal => {
+            if (modal.style.display === 'block') {
+                modal.style.display = 'none';
+                document.body.style.overflow = 'auto';
+                document.body.removeAttribute('data-modal-open');
+            }
+        });
+    }
+});
+
+// Safety check on page load - ensure no stuck overflow
+window.addEventListener('load', () => {
+    if (!document.body.hasAttribute('data-modal-open')) {
         document.body.style.overflow = 'auto';
     }
 });

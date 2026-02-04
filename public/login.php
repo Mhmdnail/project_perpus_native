@@ -102,5 +102,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>
         </div>
     </div>
+    
+    <script>
+    // CRITICAL FIX: Reset overflow on login page load
+    // This prevents stuck overflow from previous session
+    document.addEventListener('DOMContentLoaded', function() {
+        // Force reset body overflow
+        document.body.style.overflow = 'auto';
+        document.body.style.overflowX = 'hidden';
+        document.body.style.overflowY = 'auto';
+        
+        // Remove any lingering modal attributes
+        document.body.removeAttribute('data-modal-open');
+        
+        // Hide any modal backdrops
+        const modals = document.querySelectorAll('.modal');
+        modals.forEach(modal => {
+            modal.style.display = 'none';
+        });
+        
+        console.log('✅ Login page - Overflow reset');
+    });
+    
+    // Additional safety check after small delay
+    setTimeout(function() {
+        if (document.body.style.overflow !== 'auto') {
+            document.body.style.overflow = 'auto';
+            console.log('✅ Delayed overflow reset applied');
+        }
+    }, 100);
+    </script>
 </body>
 </html>

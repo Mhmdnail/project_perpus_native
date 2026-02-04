@@ -158,8 +158,37 @@
                         <i class="fas fa-chevron-down" style="color: var(--gray); font-size: 0.8rem;"></i>
                     </div>
                     
-                    <a href="<?= base_url('logout.php') ?>" class="btn btn-sm btn-danger" style="margin-left: 0.5rem;">
+                    <a href="<?= base_url('logout.php') ?>" class="btn btn-sm btn-danger" style="margin-left: 0.5rem;" onclick="handleLogout(event)">
                         <i class="fas fa-sign-out-alt"></i> Logout
                     </a>
                 </div>
             </header>
+            
+            <script>
+            // CRITICAL FIX: Cleanup before logout
+            function handleLogout(event) {
+                // Reset overflow immediately
+                document.body.style.overflow = 'auto';
+                document.body.style.overflowX = 'hidden';
+                document.body.style.overflowY = 'auto';
+                
+                // Remove modal attributes
+                document.body.removeAttribute('data-modal-open');
+                
+                // Hide all modals
+                document.querySelectorAll('.modal').forEach(modal => {
+                    modal.style.display = 'none';
+                });
+                
+                // Clear any stored states
+                try {
+                    localStorage.removeItem('modalOpen');
+                    sessionStorage.removeItem('modalOpen');
+                } catch(e) {}
+                
+                console.log('✅ Pre-logout cleanup complete');
+                
+                // Allow default link behavior (redirect to logout.php)
+                return true;
+            }
+            </script>

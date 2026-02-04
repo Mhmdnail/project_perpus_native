@@ -267,4 +267,39 @@ include __DIR__ . '/../../views/components/header.php';
     </div>
 </div>
 
+<script>
+// QUICK FIX: Remove overlay/scroll issue
+document.addEventListener('DOMContentLoaded', function() {
+    // Force reset body overflow
+    document.body.style.overflow = 'auto';
+    document.body.style.overflowX = 'hidden';
+    
+    // Remove any modal backdrop
+    const modals = document.querySelectorAll('.modal');
+    modals.forEach(modal => {
+        modal.style.display = 'none';
+    });
+    
+    // Fix sidebar on desktop
+    const sidebar = document.querySelector('.sidebar');
+    if (sidebar && window.innerWidth > 768) {
+        sidebar.classList.remove('active');
+    }
+    
+    console.log('✅ Dashboard overlay fixed');
+});
+
+// Close sidebar when clicking outside (mobile)
+document.addEventListener('click', function(e) {
+    const sidebar = document.querySelector('.sidebar');
+    const toggle = document.querySelector('.header-toggle');
+    
+    if (sidebar && sidebar.classList.contains('active')) {
+        if (!sidebar.contains(e.target) && !toggle.contains(e.target)) {
+            sidebar.classList.remove('active');
+        }
+    }
+});
+</script>
+
 <?php include __DIR__ . '/../../views/components/footer.php'; ?>
