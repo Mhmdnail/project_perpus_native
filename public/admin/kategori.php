@@ -1,663 +1,302 @@
 <?php
-error_reporting(E_ALL);
-ini_set('display_errors', 1);
-ini_set('log_errors', 1);
-?>
-
-<?php
-// Enable error reporting for debugging
-error_reporting(E_ALL);
-ini_set('display_errors', 1);
-ini_set('log_errors', 1);
-ini_set('error_log', __DIR__ . '/../../kategori_errors.log');
-
 require_once __DIR__ . '/../../core/session.php';
 require_once __DIR__ . '/../../core/auth.php';
 require_once __DIR__ . '/../../core/helpers.php';
 require_once __DIR__ . '/../../models/KategoriModel.php';
 
-// Check authentication and role
 Auth::checkRole(['admin', 'petugas']);
 
 $pageTitle = 'Kategori Buku';
-$userName = Session::getUserName();
-$userRole = Session::getUserRole();
+$userName  = Session::getUserName();
+$userRole  = Session::getUserRole();
+$model     = new KategoriModel();
 
-// Initialize model
-$kategoriModel = new KategoriModel();
+// ── Flash message (PRG pattern) ───────────────────────────────
+Session::start();
+$success = $_SESSION['flash_success'] ?? '';
+$error   = $_SESSION['flash_error']   ?? '';
+unset($_SESSION['flash_success'], $_SESSION['flash_error']);
 
-// Handle AJAX requests
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax'])) {
-    header('Content-Type: application/json');
-    
-    $action = $_POST['action'] ?? '';
-    
-    try {
-        switch ($action) {
-            case 'create':
-                $data = [
-                    'nama_kategori' => sanitize($_POST['nama_kategori']),
-                    'keterangan' => sanitize($_POST['keterangan'] ?? '')
-                ];
-                
-                if (empty($data['nama_kategori'])) {
-                    echo json_encode(['success' => false, 'message' => 'Nama kategori harus diisi!']);
-                    exit;
-                }
-                
-                if ($kategoriModel->isNamaExists($data['nama_kategori'])) {
-                    echo json_encode(['success' => false, 'message' => 'Nama kategori sudah ada!']);
-                    exit;
-                }
-                
-                $result = $kategoriModel->create($data);
-                
-                if ($result) {
-                    echo json_encode(['success' => true, 'message' => 'Kategori berhasil ditambahkan!']);
-                } else {
-                    echo json_encode(['success' => false, 'message' => 'Gagal menambahkan kategori!']);
-                }
-                break;
-                
-            case 'update':
-                $id = (int)$_POST['id'];
-                $data = [
-                    'nama_kategori' => sanitize($_POST['nama_kategori']),
-                    'keterangan' => sanitize($_POST['keterangan'] ?? '')
-                ];
-                
-                if (empty($data['nama_kategori'])) {
-                    echo json_encode(['success' => false, 'message' => 'Nama kategori harus diisi!']);
-                    exit;
-                }
-                
-                if ($kategoriModel->isNamaExists($data['nama_kategori'], $id)) {
-                    echo json_encode(['success' => false, 'message' => 'Nama kategori sudah ada!']);
-                    exit;
-                }
-                
-                $result = $kategoriModel->update($id, $data);
-                
-                if ($result) {
-                    echo json_encode(['success' => true, 'message' => 'Kategori berhasil diupdate!']);
-                } else {
-                    echo json_encode(['success' => false, 'message' => 'Gagal mengupdate kategori!']);
-                }
-                break;
-                
-            case 'delete':
-                $id = (int)$_POST['id'];
-                $result = $kategoriModel->delete($id);
-                
-                if ($result) {
-                    echo json_encode(['success' => true, 'message' => 'Kategori berhasil dihapus!']);
-                } else {
-                    echo json_encode(['success' => false, 'message' => 'Gagal menghapus kategori! Kategori mungkin sedang digunakan oleh buku.']);
-                }
-                break;
-                
-            case 'get':
-                $id = (int)$_POST['id'];
-                $kategori = $kategoriModel->getById($id);
-                
-                if ($kategori) {
-                    echo json_encode(['success' => true, 'data' => $kategori]);
-                } else {
-                    echo json_encode(['success' => false, 'message' => 'Kategori tidak ditemukan!']);
-                }
-                break;
-                
-            default:
-                echo json_encode(['success' => false, 'message' => 'Invalid action!']);
-        }
-    } catch (Exception $e) {
-        echo json_encode(['success' => false, 'message' => 'Error: ' . $e->getMessage()]);
-    }
-    
+function flashRedirect($type, $msg, $url = 'kategori.php') {
+    $_SESSION["flash_$type"] = $msg;
+    header("Location: $url");
     exit;
 }
 
-// Pagination
-$page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
-$perPage = 10;
-$offset = ($page - 1) * $perPage;
+// ── HANDLE POST ──────────────────────────────────────────────
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = $_POST['action'] ?? '';
 
-// Search
-$search = isset($_GET['search']) ? sanitize($_GET['search']) : '';
+    if ($action === 'tambah') {
+        $kode = trim($_POST['kode_kategori'] ?? '');
+        $nama = trim($_POST['nama_kategori'] ?? '');
+        $ket  = trim($_POST['keterangan']    ?? '');
 
-// Get data with pagination
-$filters = [
-    'search' => $search,
-    'limit' => $perPage,
-    'offset' => $offset,
-    'sort' => 'id',
-    'order' => 'DESC'
-];
+        if (empty($kode) || empty($nama)) {
+            flashRedirect('error', 'Kode dan nama kategori wajib diisi.');
+        }
+        $ok = $model->create([
+            'kode_kategori' => sanitize($kode),
+            'nama_kategori' => sanitize($nama),
+            'keterangan'    => sanitize($ket),
+        ]);
+        flashRedirect($ok ? 'success' : 'error',
+            $ok ? 'Kategori berhasil ditambahkan.' : 'Gagal menambahkan kategori.');
 
-$kategoriList = $kategoriModel->getAll($filters);
-$totalKategori = $kategoriModel->count(['search' => $search]);
-$totalPages = ceil($totalKategori / $perPage);
+    } elseif ($action === 'edit') {
+        $id   = (int) ($_POST['id'] ?? 0);
+        $nama = trim($_POST['nama_kategori'] ?? '');
+        $ket  = trim($_POST['keterangan']    ?? '');
 
-// Get statistics
-$stats = $kategoriModel->getStatistics();
+        if (!$id || empty($nama)) {
+            flashRedirect('error', 'Nama kategori wajib diisi.');
+        }
+        $ok = $model->update($id, [
+            'nama_kategori' => sanitize($nama),
+            'keterangan'    => sanitize($ket),
+        ]);
+        flashRedirect($ok ? 'success' : 'error',
+            $ok ? 'Kategori berhasil diperbarui.' : 'Gagal memperbarui kategori.');
+
+    } elseif ($action === 'hapus') {
+        $id     = (int) ($_POST['id'] ?? 0);
+        $result = $model->delete($id);
+        if (is_array($result) && isset($result['error'])) {
+            flashRedirect('error', $result['error']);
+        }
+        flashRedirect($result ? 'success' : 'error',
+            $result ? 'Kategori berhasil dihapus.' : 'Gagal menghapus kategori.');
+    }
+}
+
+// ── DATA ─────────────────────────────────────────────────────
+$search    = sanitize($_GET['search'] ?? '');
+$kategoris = $model->getAll();
+
+if ($search) {
+    $kategoris = array_filter($kategoris, fn($k) =>
+        stripos($k['nama_kategori'], $search) !== false ||
+        stripos($k['kode_kategori'], $search) !== false
+    );
+}
+
+$kodeBaru = $model->generateKode();
 
 include __DIR__ . '/../../views/components/header.php';
 ?>
 
 <div class="content">
-    <!-- Page Header -->
     <div class="page-header">
-        <div style="display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 1rem;">
+        <div style="display:flex;justify-content:space-between;align-items:start;">
             <div>
                 <h1 class="page-title">Kategori Buku</h1>
-                <p class="page-subtitle">Kelola kategori untuk klasifikasi buku perpustakaan</p>
+                <p class="page-subtitle">Kelola kategori koleksi perpustakaan</p>
                 <div class="breadcrumb">
-                    <span class="breadcrumb-item">
-                        <i class="fas fa-home"></i> Dashboard
-                    </span>
-                    <i class="fas fa-chevron-right" style="font-size: 0.7rem; color: var(--gray);"></i>
+                    <span class="breadcrumb-item"><i class="fas fa-home"></i> Dashboard</span>
+                    <i class="fas fa-chevron-right" style="font-size:.7rem;color:var(--gray);"></i>
                     <span class="breadcrumb-item active">Kategori Buku</span>
                 </div>
             </div>
-            <button class="btn btn-primary" onclick="openAddModal()">
+            <button class="btn btn-primary" onclick="openModal('modalTambah')">
                 <i class="fas fa-plus-circle"></i> Tambah Kategori
             </button>
         </div>
     </div>
-    
-    <!-- Statistics Cards -->
-    <div class="stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 2rem;">
-        <div class="stat-card">
-            <div class="stat-icon purple">
-                <i class="fas fa-tags"></i>
-            </div>
-            <div class="stat-details">
-                <h3><?= $stats['total_kategori'] ?? 0 ?></h3>
-                <p>Total Kategori</p>
-            </div>
-        </div>
-        
-        <div class="stat-card">
-            <div class="stat-icon blue">
-                <i class="fas fa-book"></i>
-            </div>
-            <div class="stat-details">
-                <h3><?= $stats['total_buku_berkategori'] ?? 0 ?></h3>
-                <p>Buku Berkategori</p>
-            </div>
-        </div>
+
+    <?php if ($success): ?>
+    <div class="alert" style="background:rgba(16,185,129,.1);color:var(--success);padding:.85rem 1rem;border-radius:8px;margin-bottom:1.25rem;border-left:4px solid var(--success);">
+        <i class="fas fa-check-circle"></i> <?= $success ?>
     </div>
-    
-    <!-- Search & Filter -->
-    <div class="card" style="margin-bottom: 1.5rem;">
+    <?php endif; ?>
+    <?php if ($error): ?>
+    <div class="alert" style="background:rgba(239,68,68,.1);color:var(--danger);padding:.85rem 1rem;border-radius:8px;margin-bottom:1.25rem;border-left:4px solid var(--danger);">
+        <i class="fas fa-exclamation-circle"></i> <?= $error ?>
+    </div>
+    <?php endif; ?>
+
+    <!-- Search -->
+    <div class="card" style="margin-bottom:1.5rem;">
         <div class="card-body">
-            <form method="GET" action="" style="display: flex; gap: 1rem; align-items: end;">
-                <div class="form-group" style="flex: 1; margin: 0;">
+            <form method="GET" style="display:flex;gap:1rem;align-items:flex-end;">
+                <div class="form-group" style="margin:0;flex:1;">
                     <label class="form-label">Cari Kategori</label>
-                    <input type="text" name="search" class="form-input" placeholder="Cari nama kategori atau keterangan..." value="<?= htmlspecialchars($search) ?>">
+                    <input type="text" name="search" class="form-input"
+                           placeholder="Cari nama atau kode kategori..."
+                           value="<?= htmlspecialchars($search) ?>">
                 </div>
-                <button type="submit" class="btn btn-primary">
-                    <i class="fas fa-search"></i> Cari
-                </button>
+                <button type="submit" class="btn btn-secondary"><i class="fas fa-search"></i> Cari</button>
                 <?php if ($search): ?>
-                <a href="kategori.php" class="btn btn-secondary">
-                    <i class="fas fa-times"></i> Reset
-                </a>
+                <a href="kategori.php" class="btn btn-secondary"><i class="fas fa-times"></i> Reset</a>
                 <?php endif; ?>
             </form>
         </div>
     </div>
-    
-    <!-- Kategori Table -->
+
+    <!-- Tabel -->
     <div class="card">
         <div class="card-header">
-            <h3 class="card-title">
-                <i class="fas fa-list"></i> Daftar Kategori
-                <?php if ($search): ?>
-                    <span style="font-size: 0.9rem; color: var(--gray); font-weight: 400;">
-                        - Hasil pencarian "<?= htmlspecialchars($search) ?>"
-                    </span>
-                <?php endif; ?>
-            </h3>
-            <span class="badge badge-info" style="font-size: 0.9rem; padding: 0.5rem 1rem;">
-                <?= $totalKategori ?> Kategori
-            </span>
+            <h3 class="card-title"><i class="fas fa-tags"></i> Daftar Kategori (<?= count($kategoris) ?>)</h3>
         </div>
-        <div class="card-body" style="padding: 0;">
-            <?php if (empty($kategoriList)): ?>
-            <div style="padding: 3rem; text-align: center; color: var(--gray);">
-                <i class="fas fa-inbox" style="font-size: 3rem; margin-bottom: 1rem; opacity: 0.3;"></i>
-                <p>Tidak ada data kategori</p>
-                <?php if ($search): ?>
-                <p style="font-size: 0.9rem;">Coba kata kunci pencarian yang berbeda</p>
+        <div class="card-body" style="padding:0;">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th style="width:50px;">#</th>
+                        <th>Kode</th>
+                        <th>Nama Kategori</th>
+                        <th>Keterangan</th>
+                        <th style="text-align:center;">Jumlah Buku</th>
+                        <th style="width:140px;text-align:center;">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                <?php if (empty($kategoris)): ?>
+                    <tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--gray);">
+                        <i class="fas fa-inbox" style="font-size:2rem;display:block;margin-bottom:.5rem;opacity:.3;"></i>
+                        Belum ada data kategori
+                    </td></tr>
+                <?php else: ?>
+                    <?php $no = 1; foreach ($kategoris as $k): ?>
+                    <tr>
+                        <td><?= $no++ ?></td>
+                        <td><strong><?= htmlspecialchars($k['kode_kategori']) ?></strong></td>
+                        <td><?= htmlspecialchars($k['nama_kategori']) ?></td>
+                        <td style="color:var(--gray);font-size:.9rem;">
+                            <?= $k['keterangan'] ? htmlspecialchars($k['keterangan']) : '-' ?>
+                        </td>
+                        <td style="text-align:center;">
+                            <span class="badge badge-info"><?= $k['jumlah_buku'] ?> buku</span>
+                        </td>
+                        <td>
+                            <div class="btn-group" style="justify-content:center;">
+                                <button class="btn btn-icon btn-sm btn-warning" title="Edit"
+                                    onclick="openEdit(<?= htmlspecialchars(json_encode($k)) ?>)">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <?php if ($k['jumlah_buku'] == 0): ?>
+                                <button class="btn btn-icon btn-sm btn-danger" title="Hapus"
+                                    onclick="openHapus(<?= $k['id'] ?>, '<?= htmlspecialchars($k['nama_kategori']) ?>')">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                                <?php else: ?>
+                                <button class="btn btn-icon btn-sm btn-secondary" title="Tidak bisa dihapus" disabled>
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                                <?php endif; ?>
+                            </div>
+                        </td>
+                    </tr>
+                    <?php endforeach; ?>
                 <?php endif; ?>
-            </div>
-            <?php else: ?>
-            <div class="table-responsive">
-                <table class="table">
-                    <thead>
-                        <tr>
-                            <th style="width: 50px;">#</th>
-                            <th style="width: 120px;">Kode</th>
-                            <th>Nama Kategori</th>
-                            <th>Keterangan</th>
-                            <th style="width: 150px;">Dibuat</th>
-                            <th style="width: 150px; text-align: center;">Aksi</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php foreach ($kategoriList as $index => $kategori): ?>
-                        <tr>
-                            <td><?= $offset + $index + 1 ?></td>
-                            <td>
-                                <span class="badge badge-info" style="font-size: 0.85rem;">
-                                    <?= htmlspecialchars($kategori['kode_kategori']) ?>
-                                </span>
-                            </td>
-                            <td>
-                                <div style="display: flex; align-items: center; gap: 0.75rem;">
-                                    <div style="width: 35px; height: 35px; background: linear-gradient(135deg, var(--primary-color), var(--secondary-color)); border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; color: var(--white); font-size: 0.9rem; font-weight: 600;">
-                                        <i class="fas fa-tag"></i>
-                                    </div>
-                                    <strong><?= htmlspecialchars($kategori['nama_kategori']) ?></strong>
-                                </div>
-                            </td>
-                            <td>
-                                <span style="color: var(--gray); font-size: 0.9rem;">
-                                    <?= htmlspecialchars($kategori['keterangan'] ?: '-') ?>
-                                </span>
-                            </td>
-                            <td>
-                                <small style="color: var(--gray);">
-                                    <i class="fas fa-calendar-alt"></i>
-                                    <?= date('d M Y', strtotime($kategori['created_at'])) ?>
-                                </small>
-                            </td>
-                            <td>
-                                <div class="btn-group" style="justify-content: center;">
-                                    <button class="btn btn-icon btn-sm btn-warning" 
-                                            onclick="openEditModal(<?= $kategori['id'] ?>)" 
-                                            title="Edit">
-                                        <i class="fas fa-edit"></i>
-                                    </button>
-                                    <button class="btn btn-icon btn-sm btn-danger" 
-                                            onclick="deleteKategori(<?= $kategori['id'] ?>, '<?= htmlspecialchars($kategori['nama_kategori']) ?>')" 
-                                            title="Hapus">
-                                        <i class="fas fa-trash"></i>
-                                    </button>
-                                </div>
-                            </td>
-                        </tr>
-                        <?php endforeach; ?>
-                    </tbody>
-                </table>
-            </div>
-            
-            <!-- Pagination -->
-            <?php if ($totalPages > 1): ?>
-            <div class="card-body" style="border-top: 1px solid var(--border-color);">
-                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
-                    <div style="color: var(--gray); font-size: 0.9rem;">
-                        Menampilkan <?= $offset + 1 ?> - <?= min($offset + $perPage, $totalKategori) ?> dari <?= $totalKategori ?> kategori
-                    </div>
-                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                        <?php if ($page > 1): ?>
-                        <a href="?page=<?= $page - 1 ?><?= $search ? '&search=' . urlencode($search) : '' ?>" class="btn btn-sm btn-secondary">
-                            <i class="fas fa-chevron-left"></i> Prev
-                        </a>
-                        <?php endif; ?>
-                        
-                        <?php
-                        $startPage = max(1, $page - 2);
-                        $endPage = min($totalPages, $page + 2);
-                        
-                        for ($i = $startPage; $i <= $endPage; $i++):
-                        ?>
-                        <a href="?page=<?= $i ?><?= $search ? '&search=' . urlencode($search) : '' ?>" 
-                           class="btn btn-sm <?= $i === $page ? 'btn-primary' : 'btn-secondary' ?>">
-                            <?= $i ?>
-                        </a>
-                        <?php endfor; ?>
-                        
-                        <?php if ($page < $totalPages): ?>
-                        <a href="?page=<?= $page + 1 ?><?= $search ? '&search=' . urlencode($search) : '' ?>" class="btn btn-sm btn-secondary">
-                            Next <i class="fas fa-chevron-right"></i>
-                        </a>
-                        <?php endif; ?>
-                    </div>
-                </div>
-            </div>
-            <?php endif; ?>
-            <?php endif; ?>
+                </tbody>
+            </table>
         </div>
     </div>
 </div>
 
-<!-- MODAL & SCRIPTS CONTINUED IN NEXT FILE DUE TO SIZE -->
-
-<!-- Add/Edit Modal -->
-<div id="kategoriModal" class="modal">
-    <div class="modal-content" style="max-width: 500px;">
-        <div class="modal-header">
-            <h3 id="modalTitle">Tambah Kategori</h3>
-            <span class="modal-close" onclick="closeModal()">&times;</span>
+<!-- Modal Tambah -->
+<div id="modalTambah" class="modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;align-items:center;justify-content:center;">
+    <div class="card" style="width:100%;max-width:480px;margin:1rem;">
+        <div class="card-header">
+            <h3 class="card-title"><i class="fas fa-plus-circle"></i> Tambah Kategori</h3>
+            <button onclick="closeModal('modalTambah')" style="background:none;border:none;font-size:1.2rem;cursor:pointer;color:var(--gray);"><i class="fas fa-times"></i></button>
         </div>
-        <form id="kategoriForm" onsubmit="return handleSubmit(event)">
-            <div class="modal-body">
-                <input type="hidden" id="kategori_id" name="id">
-                <input type="hidden" id="form_action" name="action" value="create">
-                
+        <div class="card-body">
+            <form method="POST">
+                <input type="hidden" name="action" value="tambah">
                 <div class="form-group">
-                    <label class="form-label">Nama Kategori <span style="color: var(--danger);">*</span></label>
-                    <input type="text" id="nama_kategori" name="nama_kategori" class="form-input" placeholder="Contoh: Fiksi, Non-Fiksi, Referensi" required>
+                    <label class="form-label">Kode Kategori <span style="color:var(--danger)">*</span></label>
+                    <input type="text" name="kode_kategori" class="form-input" value="<?= $kodeBaru ?>" required>
+                    <small style="color:var(--gray);">Kode unik, tidak bisa diubah setelah disimpan.</small>
                 </div>
-                
-                <div class="form-group" style="margin-bottom: 0;">
+                <div class="form-group">
+                    <label class="form-label">Nama Kategori <span style="color:var(--danger)">*</span></label>
+                    <input type="text" name="nama_kategori" class="form-input" required placeholder="Contoh: Teknologi">
+                </div>
+                <div class="form-group">
                     <label class="form-label">Keterangan</label>
-                    <textarea id="keterangan" name="keterangan" class="form-input" rows="3" placeholder="Deskripsi kategori (opsional)"></textarea>
-                    <small style="color: var(--gray); font-size: 0.85rem; margin-top: 0.25rem; display: block;">
-                        <i class="fas fa-info-circle"></i> Keterangan bersifat opsional
-                    </small>
+                    <textarea name="keterangan" class="form-input" rows="3" placeholder="Deskripsi singkat..."></textarea>
                 </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeModal()">
-                    <i class="fas fa-times"></i> Batal
-                </button>
-                <button type="submit" class="btn btn-primary" id="submitBtn">
-                    <i class="fas fa-save"></i> Simpan
-                </button>
-            </div>
-        </form>
+                <div style="display:flex;gap:.75rem;justify-content:flex-end;margin-top:1rem;">
+                    <button type="button" onclick="closeModal('modalTambah')" class="btn btn-secondary">Batal</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Simpan</button>
+                </div>
+            </form>
+        </div>
     </div>
 </div>
 
-<!-- Alert Container -->
-<div id="alertContainer" style="position: fixed; top: 80px; right: 20px; z-index: 9999; max-width: 400px;"></div>
+<!-- Modal Edit -->
+<div id="modalEdit" class="modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;align-items:center;justify-content:center;">
+    <div class="card" style="width:100%;max-width:480px;margin:1rem;">
+        <div class="card-header">
+            <h3 class="card-title"><i class="fas fa-edit"></i> Edit Kategori</h3>
+            <button onclick="closeModal('modalEdit')" style="background:none;border:none;font-size:1.2rem;cursor:pointer;color:var(--gray);"><i class="fas fa-times"></i></button>
+        </div>
+        <div class="card-body">
+            <form method="POST">
+                <input type="hidden" name="action" value="edit">
+                <input type="hidden" name="id" id="editId">
+                <div class="form-group">
+                    <label class="form-label">Kode Kategori</label>
+                    <input type="text" id="editKode" class="form-input" disabled style="background:var(--bg-light);">
+                    <small style="color:var(--gray);">Kode tidak bisa diubah.</small>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Nama Kategori <span style="color:var(--danger)">*</span></label>
+                    <input type="text" name="nama_kategori" id="editNama" class="form-input" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Keterangan</label>
+                    <textarea name="keterangan" id="editKet" class="form-input" rows="3"></textarea>
+                </div>
+                <div style="display:flex;gap:.75rem;justify-content:flex-end;margin-top:1rem;">
+                    <button type="button" onclick="closeModal('modalEdit')" class="btn btn-secondary">Batal</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Perbarui</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
-<style>
-/* Modal Styles */
-.modal {
-    display: none;
-    position: fixed;
-    z-index: 1000;
-    left: 0;
-    top: 0;
-    width: 100%;
-    height: 100%;
-    background-color: rgba(0, 0, 0, 0.5);
-    animation: fadeIn 0.3s ease;
-}
-
-.modal-content {
-    background-color: var(--white);
-    margin: 5% auto;
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-xl);
-    max-width: 600px;
-    animation: slideDown 0.3s ease;
-}
-
-.modal-header {
-    padding: 1.5rem;
-    border-bottom: 1px solid var(--border-color);
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.modal-header h3 {
-    margin: 0;
-    font-size: 1.3rem;
-    color: var(--dark);
-}
-
-.modal-close {
-    font-size: 1.5rem;
-    font-weight: 700;
-    color: var(--gray);
-    cursor: pointer;
-    transition: var(--transition);
-}
-
-.modal-close:hover {
-    color: var(--danger);
-}
-
-.modal-body {
-    padding: 1.5rem;
-}
-
-.modal-footer {
-    padding: 1.5rem;
-    border-top: 1px solid var(--border-color);
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.75rem;
-}
-
-/* Alert Styles */
-.alert {
-    padding: 1rem 1.25rem;
-    border-radius: var(--radius-sm);
-    margin-bottom: 1rem;
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    animation: slideInRight 0.3s ease;
-    box-shadow: var(--shadow-md);
-}
-
-.alert-success {
-    background-color: rgba(16, 185, 129, 0.1);
-    border-left: 4px solid var(--success);
-    color: var(--success);
-}
-
-.alert-error {
-    background-color: rgba(239, 68, 68, 0.1);
-    border-left: 4px solid var(--danger);
-    color: var(--danger);
-}
-
-.alert i {
-    font-size: 1.2rem;
-}
-
-@keyframes fadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
-}
-
-@keyframes slideDown {
-    from {
-        transform: translateY(-50px);
-        opacity: 0;
-    }
-    to {
-        transform: translateY(0);
-        opacity: 1;
-    }
-}
-
-@keyframes slideInRight {
-    from {
-        transform: translateX(100%);
-        opacity: 0;
-    }
-    to {
-        transform: translateX(0);
-        opacity: 1;
-    }
-}
-
-/* Responsive */
-@media (max-width: 768px) {
-    .modal-content {
-        margin: 10% 1rem;
-        max-width: 100%;
-    }
-    
-    #alertContainer {
-        left: 20px;
-        right: 20px;
-        max-width: 100%;
-    }
-}
-</style>
+<!-- Modal Hapus -->
+<div id="modalHapus" class="modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;align-items:center;justify-content:center;">
+    <div class="card" style="width:100%;max-width:400px;margin:1rem;text-align:center;">
+        <div class="card-body" style="padding:2rem;">
+            <div style="font-size:3rem;color:var(--danger);margin-bottom:1rem;"><i class="fas fa-exclamation-triangle"></i></div>
+            <h3 style="margin-bottom:.5rem;">Hapus Kategori?</h3>
+            <p style="color:var(--gray);margin-bottom:1.5rem;">
+                Kategori <strong id="hapusNama"></strong> akan dihapus permanen.
+            </p>
+            <form method="POST">
+                <input type="hidden" name="action" value="hapus">
+                <input type="hidden" name="id" id="hapusId">
+                <div style="display:flex;gap:.75rem;justify-content:center;">
+                    <button type="button" onclick="closeModal('modalHapus')" class="btn btn-secondary">Batal</button>
+                    <button type="submit" class="btn btn-danger"><i class="fas fa-trash"></i> Ya, Hapus</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
 <script>
-// Open Add Modal
-function openAddModal() {
-    document.getElementById('modalTitle').textContent = 'Tambah Kategori';
-    document.getElementById('form_action').value = 'create';
-    document.getElementById('kategoriForm').reset();
-    document.getElementById('kategori_id').value = '';
-    document.getElementById('kategoriModal').style.display = 'block';
-    document.body.style.overflow = 'hidden';
+function openModal(id)  { document.getElementById(id).style.display = 'flex'; }
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+function openEdit(data) {
+    document.getElementById('editId').value   = data.id;
+    document.getElementById('editKode').value = data.kode_kategori;
+    document.getElementById('editNama').value = data.nama_kategori;
+    document.getElementById('editKet').value  = data.keterangan ?? '';
+    openModal('modalEdit');
 }
-
-// Open Edit Modal
-function openEditModal(id) {
-    document.getElementById('modalTitle').textContent = 'Edit Kategori';
-    document.getElementById('form_action').value = 'update';
-    
-    // Fetch data
-    const formData = new FormData();
-    formData.append('ajax', '1');
-    formData.append('action', 'get');
-    formData.append('id', id);
-    
-    fetch('', {
-        method: 'POST',
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            document.getElementById('kategori_id').value = data.data.id;
-            document.getElementById('nama_kategori').value = data.data.nama_kategori;
-            document.getElementById('keterangan').value = data.data.keterangan || '';
-            document.getElementById('kategoriModal').style.display = 'block';
-            document.body.style.overflow = 'hidden';
-        } else {
-            showAlert(data.message, 'error');
-        }
-    })
-    .catch(error => {
-        showAlert('Terjadi kesalahan saat mengambil data!', 'error');
-    });
+function openHapus(id, nama) {
+    document.getElementById('hapusId').value           = id;
+    document.getElementById('hapusNama').textContent   = nama;
+    openModal('modalHapus');
 }
-
-// Close Modal
-function closeModal() {
-    document.getElementById('kategoriModal').style.display = 'none';
-    document.body.style.overflow = 'auto';
-    document.getElementById('kategoriForm').reset();
-}
-
-// Handle Form Submit
-function handleSubmit(event) {
-    event.preventDefault();
-    
-    const submitBtn = document.getElementById('submitBtn');
-    const originalText = submitBtn.innerHTML;
-    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menyimpan...';
-    submitBtn.disabled = true;
-    
-    const formData = new FormData(event.target);
-    formData.append('ajax', '1');
-    
-    fetch('', {
-        method: 'POST',
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            showAlert(data.message, 'success');
-            closeModal();
-            setTimeout(() => {
-                window.location.reload();
-            }, 1500);
-        } else {
-            showAlert(data.message, 'error');
-            submitBtn.innerHTML = originalText;
-            submitBtn.disabled = false;
-        }
-    })
-    .catch(error => {
-        showAlert('Terjadi kesalahan! Silakan coba lagi.', 'error');
-        submitBtn.innerHTML = originalText;
-        submitBtn.disabled = false;
-    });
-    
-    return false;
-}
-
-// Delete Kategori
-function deleteKategori(id, nama) {
-    if (confirm(`Apakah Anda yakin ingin menghapus kategori "${nama}"?\n\nPerhatian: Kategori yang sedang digunakan oleh buku tidak dapat dihapus.`)) {
-        const formData = new FormData();
-        formData.append('ajax', '1');
-        formData.append('action', 'delete');
-        formData.append('id', id);
-        
-        fetch('', {
-            method: 'POST',
-            body: formData
-        })
-        .then(response => response.json())
-        .then(data => {
-            showAlert(data.message, data.success ? 'success' : 'error');
-            if (data.success) {
-                setTimeout(() => {
-                    window.location.reload();
-                }, 1500);
-            }
-        })
-        .catch(error => {
-            showAlert('Terjadi kesalahan saat menghapus!', 'error');
-        });
-    }
-}
-
-// Show Alert
-function showAlert(message, type) {
-    const alertContainer = document.getElementById('alertContainer');
-    const alertDiv = document.createElement('div');
-    alertDiv.className = `alert alert-${type}`;
-    
-    const icon = type === 'success' ? 'check-circle' : 'exclamation-circle';
-    alertDiv.innerHTML = `
-        <i class="fas fa-${icon}"></i>
-        <span>${message}</span>
-    `;
-    
-    alertContainer.appendChild(alertDiv);
-    
-    setTimeout(() => {
-        alertDiv.style.animation = 'slideOutRight 0.3s ease';
-        setTimeout(() => {
-            alertDiv.remove();
-        }, 300);
-    }, 5000);
-}
-
-// Close modal when clicking outside
-window.onclick = function(event) {
-    const modal = document.getElementById('kategoriModal');
-    if (event.target === modal) {
-        closeModal();
-    }
-}
-
-// Keyboard shortcuts
-document.addEventListener('keydown', function(event) {
-    // ESC to close modal
-    if (event.key === 'Escape') {
-        closeModal();
-    }
+document.querySelectorAll('.modal').forEach(m => {
+    m.addEventListener('click', e => { if (e.target === m) m.style.display = 'none'; });
 });
 </script>
 
